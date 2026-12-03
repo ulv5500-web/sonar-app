@@ -1,0 +1,83 @@
+name: Build Sonar APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+
+      - name: Create Android Platform Files & Custom Icon
+        run: |
+          flutter create . --platforms=android --project-name sonar_app
+          sed -i 's/android:label="sonar_app"/android:label="سونار أبو عمر"/g' android/app/src/main/AndroidManifest.xml
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/g' android/app/build.gradle.kts || true
+          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/g' android/app/build.gradle || true
+
+          python3 - << 'EOF'
+          import os, zlib, struct
+
+          def make_png(size):
+              bg = (26, 35, 126, 255)
+              ring = (0, 229, 255, 255)
+              center = (255, 255, 255, 255)
+              cx = cy = size / 2.0
+              raw = bytearray()
+              for y in range(size):
+                  raw.append(0)
+                  for x in range(size):
+                      dx, dy = x - cx, y - cy
+                      dist = (dx*dx + dy*dy) ** 0.5
+                      r1 = size * 0.14
+                      r2 = size * 0.26
+                      r3 = size * 0.38
+                      w = size * 0.035
+                      if dist <= r1:
+                          px = center
+                      elif abs(dist - r2) <= w or abs(dist - r3) <= w:
+                          px = ring
+                      else:
+                          px = bg
+                      raw.extend(px)
+              def chunk(tag, data):
+                  return struct.pack("!I", len(data)) + tag + data + struct.pack("!I", zlib.crc32(tag + data) & 0xffffffff)
+              ihdr = struct.pack("!IIBBBBB", size, size, 8, 6, 0, 0, 0)
+              return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(bytes(raw))) + chunk(b"IEND", b"")
+
+          sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          for folder, sz in sizes.items():
+              path = f"android/app/src/main/res/{folder}/ic_launcher.png"
+              os.makedirs(os.path.dirname(path), exist_ok=True)
+              with open(path, "wb") as f:
+                  f.write(make_png(sz))
+          EOF
+
+      - name: Build APK
+        run: |
+          flutter pub get
+          flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: sonar-abu-omar-apk
+          path: build/app/outputs/flutter-apk/app-release.apk

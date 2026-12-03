@@ -24,12 +24,32 @@ jobs:
         run: |
           flutter create . --platforms=android --project-name sonar_app
           sed -i 's/android:label="sonar_app"/android:label="سونار أبو عمر"/g' android/app/src/main/AndroidManifest.xml
-          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 21/g' android/app/build.gradle.kts || true
-          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 21/g' android/app/build.gradle || true
 
           python3 - << 'EOF'
           import os, zlib, struct
 
+          # تفعيل coreLibraryDesugaring في build.gradle.kts أو build.gradle
+          kts_path = "android/app/build.gradle.kts"
+          groovy_path = "android/app/build.gradle"
+
+          if os.path.exists(kts_path):
+              with open(kts_path, "r") as f:
+                  txt = f.read()
+              txt = txt.replace("minSdk = flutter.minSdkVersion", "minSdk = 21")
+              txt = txt.replace("compileOptions {", "compileOptions {\n        isCoreLibraryDesugaringEnabled = true")
+              txt += '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n'
+              with open(kts_path, "w") as f:
+                  f.write(txt)
+          elif os.path.exists(groovy_path):
+              with open(groovy_path, "r") as f:
+                  txt = f.read()
+              txt = txt.replace("minSdkVersion flutter.minSdkVersion", "minSdkVersion 21")
+              txt = txt.replace("compileOptions {", "compileOptions {\n        coreLibraryDesugaringEnabled true")
+              txt += '\ndependencies {\n    coreLibraryDesugaring "com.android.tools:desugar_jdk_libs:2.1.4"\n}\n'
+              with open(groovy_path, "w") as f:
+                  f.write(txt)
+
+          # رسم شعار تطبيق سونار أبو عمر
           def make_png(size):
               bg = (26, 35, 126, 255)
               ring = (0, 229, 255, 255)
